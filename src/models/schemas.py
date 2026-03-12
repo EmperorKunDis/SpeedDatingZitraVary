@@ -67,6 +67,39 @@ class AresData(BaseModel):
     raw_response: dict[str, Any] = Field(default_factory=dict)
 
 
+class FinancialStatement(BaseModel):
+    """Single year financial statement from účetní závěrka."""
+    rok: int
+    trzby_vyrobky_sluzby: float | None = None  # I. Tržby z prodeje výrobků a služeb
+    trzby_zbozi: float | None = None  # II. Tržby za prodej zboží
+    vykonova_spotreba: float | None = None  # A.2. Výkonová spotřeba
+    osobni_naklady: float | None = None  # D. Osobní náklady
+    mzdove_naklady: float | None = None  # D.1. Mzdové náklady
+    odpisy: float | None = None  # E. Úpravy hodnot v provozní oblasti (odpisy)
+    provozni_vysledek: float | None = None  # * Provozní výsledek hospodaření
+    financni_vysledek: float | None = None  # * Finanční výsledek hospodaření
+    vysledek_pred_zdanenim: float | None = None  # ** VH před zdaněním
+    vysledek_po_zdaneni: float | None = None  # ** VH po zdanění
+    aktiva_celkem: float | None = None  # AKTIVA CELKEM
+    vlastni_kapital: float | None = None  # A. Vlastní kapitál
+    cizi_zdroje: float | None = None  # B+C. Cizí zdroje
+    dokument_id: str | None = None  # Justice.cz document reference
+
+    @property
+    def trzby_celkem(self) -> float | None:
+        """Celkové tržby (výrobky+služby + zboží)."""
+        parts = [self.trzby_vyrobky_sluzby, self.trzby_zbozi]
+        available = [p for p in parts if p is not None]
+        return sum(available) if available else None
+
+    @property
+    def ebitda(self) -> float | None:
+        """EBITDA = provozní výsledek + odpisy."""
+        if self.provozni_vysledek is not None and self.odpisy is not None:
+            return self.provozni_vysledek + abs(self.odpisy)
+        return self.provozni_vysledek
+
+
 class FinancialData(BaseModel):
     """Financial data from Justice.cz účetní závěrky."""
     available: bool = False
@@ -76,6 +109,8 @@ class FinancialData(BaseModel):
     personalni_naklady: dict[int, float] = Field(default_factory=dict)
     ebitda: dict[int, float] = Field(default_factory=dict)
     is_estimated: bool = False  # True if using industry averages
+    statements: list[FinancialStatement] = Field(default_factory=list)
+    source_url: str | None = None  # Justice.cz URL for reference
 
 
 class WebScrapingData(BaseModel):

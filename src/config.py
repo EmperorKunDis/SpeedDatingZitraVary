@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     )
     ares_request_delay: float = 1.0
 
+    # Justice.cz
+    justice_base_url: str = "https://or.justice.cz/ias/ui"
+    justice_request_delay: float = 2.0  # Be gentle with requests
+    justice_max_documents: int = 5  # Max účetní závěrky to download
+    justice_pdf_timeout: float = 60.0  # PDF download timeout
+
     # Database
     database_url: str = "postgresql+asyncpg://scanner:scanner@localhost:5432/praut_scanner"
 
