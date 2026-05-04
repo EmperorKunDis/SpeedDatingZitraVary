@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import structlog
 
-from src.models.schemas import ScanSession, ScanStatus
+from src.models.schemas import (
+    EnrichmentResult,
+    FinancialData,
+    ScanSession,
+    ScanStatus,
+    WebScrapingData,
+)
 
 logger = structlog.get_logger()
 
@@ -52,33 +58,64 @@ async def run_pipeline(session: ScanSession) -> ScanSession:
         from src.enrichment.ares import fetch_by_ico
         ares_data = await fetch_by_ico(ico)
 
-        # TODO: Phase 2b — Justice.cz financial data
-        from src.models.schemas import EnrichmentResult, FinancialData, WebScrapingData
+        # Phase 2b: Justice.cz financial data
+        financial_data = FinancialData()
+        try:
+            from src.enrichment.justice import fetch_financial_data
+            financial_data = await fetch_financial_data(ico)
+        except Exception as exc:
+            logger.warning("phase_2b_justice_failed", error=str(exc))
+
+        # Phase 2c: Web scraping
+        web_data = WebScrapingData()
+        web_url = ares_data.raw_response.get("webovyKontakt")
+        if not web_url and session.ocr_result and session.ocr_result.web:
+            web_url = session.ocr_result.web
+        if web_url:
+            try:
+                from src.enrichment.web_scraper import scrape_website
+                web_data = await scrape_website(web_url)
+            except Exception as exc:
+                logger.warning("phase_2c_web_failed", error=str(exc))
+
         session.enrichment_result = EnrichmentResult(
             ares=ares_data,
-            financial=FinancialData(),  # TODO: implement justice.py
-            web=WebScrapingData(),      # TODO: implement web_scraper.py
+            financial=financial_data,
+            web=web_data,
         )
 
         # === Phase 3: Analysis ===
         session.status = ScanStatus.ANALYSIS
         logger.info("phase_3_analysis", session_id=session.id)
-        # TODO: implement analysis/industry.py
+
+        from src.analysis.industry import analyze_industry
+        session.analysis_result = await analyze_industry(session.enrichment_result)
 
         # === Phase 4: Prognosis ===
         session.status = ScanStatus.PROGNOSIS
         logger.info("phase_4_prognosis", session_id=session.id)
-        # TODO: implement prognosis/projections.py
+
+        from src.prognosis.projections import calculate_projections
+        session.prognosis_result = await calculate_projections(
+            session.enrichment_result, session.analysis_result,
+        )
 
         # === Phase 5: Branding ===
         session.status = ScanStatus.BRANDING
         logger.info("phase_5_branding", session_id=session.id)
-        # TODO: implement branding/identity.py
+
+        from src.branding.identity import extract_branding
+        branding_url = web_url if web_url else None
+        session.branding_result = await extract_branding(
+            branding_url, session.firma_nazev,
+        )
 
         # === Phase 6: PPTX Generation ===
         session.status = ScanStatus.GENERATING
         logger.info("phase_6_generating", session_id=session.id)
-        # TODO: implement generator/presentation.py
+
+        from src.generator.presentation import generate_presentation
+        session.presentation_result = await generate_presentation(session)
 
         session.status = ScanStatus.DONE
         logger.info("pipeline_done", session_id=session.id)

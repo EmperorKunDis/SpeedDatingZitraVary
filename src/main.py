@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 import structlog
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from src.config import settings
@@ -96,14 +96,10 @@ async def scan_by_card(
 
 @app.get("/download/{session_id}")
 async def download_presentation(session_id: str) -> FileResponse:
-    """Download generated presentation by session ID.
-
-    TODO: Implement session storage lookup.
-    """
-    # Placeholder — needs session storage
+    """Download generated presentation by session ID."""
     output_path = Path(settings.output_dir) / f"{session_id}.pptx"
     if not output_path.exists():
-        return FileResponse(status_code=404)  # type: ignore[arg-type]
+        raise HTTPException(status_code=404, detail="Prezentace nenalezena.")
 
     return FileResponse(
         path=str(output_path),
